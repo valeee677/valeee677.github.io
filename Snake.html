@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Snake</title>
+<meta name="claude:search" content="Juego clásico de la serpiente (Snake) como el de Google, con movimiento fluido. Puedes elegir el animal (serpiente, oruga, dragón, gusano), el fondo (verde, noche, arena, rosa) y la fruta. Se juega con flechas, WASD o deslizando el dedo.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{
+  --page:#e9f1e2; --bar:#4a752c; --panel:#fff; --ink:#1d2a14; --chip:#eef2ea; --chip-on:#4674e9; --chip-on-text:#fff; --btn:#4674e9;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --page:#161d12; --panel:#232c1d; --ink:#eef3e8; --chip:#313c29; color-scheme:dark; }
+}
+:root[data-theme="dark"]{ --page:#161d12; --panel:#232c1d; --ink:#eef3e8; --chip:#313c29; color-scheme:dark; }
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+body{background:var(--page);font-family:"Trebuchet MS","Segoe UI",Roboto,Arial,sans-serif;display:flex;align-items:center;justify-content:center}
+.game{width:min(96vw,640px);border-radius:10px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.28);background:var(--bar);transition:background .3s}
+.bar{display:flex;align-items:center;gap:20px;padding:8px 14px;color:#fff;font-size:clamp(18px,4.5vw,26px);font-weight:700}
+.bar span{display:flex;align-items:center;gap:8px}
+.bar .spacer{flex:1}
+.bar button{background:rgba(255,255,255,.15);border:0;color:inherit;font-size:.9em;cursor:pointer;padding:4px 9px;border-radius:8px}
+.bar button:hover{background:rgba(255,255,255,.28)}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.board{position:relative;line-height:0}
+canvas{width:100%;height:auto;display:block;touch-action:none}
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(0,0,0,.45);color:#fff;text-align:center;line-height:1.3;padding:12px}
+.overlay[hidden]{display:none}
+.overlay h2{margin:0;font-size:clamp(22px,6vw,34px)}
+.overlay p{margin:0;font-size:clamp(14px,3.5vw,18px)}
+.play{background:var(--btn);color:#fff;border:0;border-radius:8px;padding:11px 32px;font-size:clamp(17px,4.5vw,21px);font-weight:700;cursor:pointer;font-family:inherit}
+.play:hover{filter:brightness(1.1)}
+.panel{background:var(--panel);color:var(--ink);border-radius:12px;padding:14px 16px;width:min(92%,440px);text-align:left;line-height:1.3;max-height:96%;overflow:auto}
+.panel h2{font-size:20px;margin:0 0 8px;color:var(--ink)}
+.group{margin:0 0 10px}
+.group h3{margin:0 0 6px;font-size:14px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:2px solid transparent;background:var(--chip);color:var(--ink);border-radius:999px;padding:6px 12px;font-size:15px;cursor:pointer;font-family:inherit}
+.chip[aria-pressed="true"]{background:var(--chip-on);color:var(--chip-on-text);border-color:var(--chip-on)}
+.chip:focus-visible{outline:3px solid var(--chip-on);outline-offset:2px}
+.panel .play{margin-top:4px;width:100%}
+</style>
+</head>
+<body>
+<div class="game" id="game">
+  <div class="bar">
+    <span title="Frutas"><span id="fruitIcon">🍎</span> <b id="score">0</b></span>
+    <span title="Récord">🏆 <b id="best">0</b></span>
+    <span class="spacer"></span>
+    <button id="mute" aria-label="Activar o desactivar sonido" title="Sonido">🔊</button>
+    <button id="gear" aria-label="Abrir ajustes" title="Ajustes">⚙️</button>
+  </div>
+  <div class="board">
+    <canvas id="c" aria-label="Tablero del juego Snake"></canvas>
+    <div class="overlay" id="overlay">
+      <h2 id="title">Snake</h2>
+      <p id="msg">Usa las flechas, WASD o desliza el dedo</p>
+      <button class="play" id="play">Jugar</button>
+    </div>
+    <div class="overlay" id="settings" hidden>
+      <div class="panel" role="dialog" aria-label="Ajustes">
+        <h2>Ajustes</h2>
+        <div class="group"><h3>Animal</h3><div class="chips" id="g-animal"></div></div>
+        <div class="group"><h3>Fondo</h3><div class="chips" id="g-theme"></div></div>
+        <div class="group"><h3>Fruta</h3><div class="chips" id="g-fruit"></div></div>
+        <div class="group"><h3>Velocidad</h3><div class="chips" id="g-speed"></div></div>
+        <button class="play" id="done">Listo</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const COLS=17, ROWS=15, S=32; let STEP=115;
+  const W=COLS*S, H=ROWS*S;
+  const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+  const $=id=>document.getElementById(id);
+  const $score=$('score'),$best=$('best'),$overlay=$('overlay'),$title=$('title'),$msg=$('msg'),$play=$('play'),$mute=$('mute'),$settings=$('settings'),$game=$('game'),$fruitIcon=$('fruitIcon');
+
+  const ANIMALS={
+    serpiente:{label:'🐍 Serpiente',color:'#4674e9',body:'line',head:null},
+    oruga:{label:'🐛 Oruga',color:'#5fb335',body:'dots',head:null},
+    dragon:{label:'🐉 Dragón',color:'#e0533a',body:'line',head:'🐲'},
+    gusano:{label:'🪱 Gusano',color:'#e57fa0',body:'dots',head:'🪱'},
+    rana:{label:'🐸 Rana',color:'#4caf50',body:'line',head:'🐸'},
+    pulpo:{label:'🐙 Pulpo',color:'#9c5fd0',body:'line',head:'🐙'},
+    gato:{label:'🐱 Gato',color:'#f2a03d',body:'line',head:'🐱'},
+    dino:{label:'🦖 Dino',color:'#2e9e6f',body:'line',head:'🦖'},
+    tortuga:{label:'🐢 Tortuga',color:'#7a8f3a',body:'dots',head:'🐢'},
+    panda:{label:'🐼 Panda',color:'#555b63',body:'dots',head:'🐼'}
+  };
+  const THEMES={
+    verde:{label:'Verde',a:'#aad751',b:'#a2d149',bar:'#4a752c'},
+    noche:{label:'Noche',a:'#3d3066',b:'#352a5a',bar:'#221a3d'},
+    arena:{label:'Arena',a:'#ecd9a0',b:'#e4cf93',bar:'#a67c2e'},
+    rosa:{label:'Rosa',a:'#f6d5e4',b:'#f1cadb',bar:'#c2578a'},
+    hielo:{label:'Hielo',a:'#d4ecf7',b:'#c6e3f2',bar:'#3b7ea1'},
+    bosque:{label:'Bosque',a:'#6f9e4c',b:'#678f47',bar:'#2f4a1c'},
+    lava:{label:'Lava',a:'#5c2b2b',b:'#522525',bar:'#2d1212'},
+    oscuro:{label:'Oscuro',a:'#2c2f33',b:'#25282c',bar:'#111315'}
+  };
+  const FRUITS={manzana:'🍎',platano:'🍌',cerezas:'🍒',fresa:'🍓',sandia:'🍉',naranja:'🍊'};
+  const FNAMES={manzana:'Manzana',platano:'Plátano',cerezas:'Cerezas',fresa:'Fresa',sandia:'Sandía',naranja:'Naranja'};
+  const SPEEDS={lento:{label:'🐌 Lento',ms:160},normal:{label:'🚶 Normal',ms:115},rapido:{label:'🏃 Rápido',ms:80},turbo:{label:'🚀 Turbo',ms:55}};
+  const DIRS={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
+
+  let opt={animal:'serpiente',theme:'verde',fruit:'manzana',speed:'normal'};
+  try{const o=JSON.parse(localStorage.getItem('snake-opt')||'{}');
+    if(ANIMALS[o.animal])opt.animal=o.animal;if(THEMES[o.theme])opt.theme=o.theme;if(FRUITS[o.fruit])opt.fruit=o.fruit;if(SPEEDS[o.speed])opt.speed=o.speed;}catch(e){}
+
+  let snake,prev,dir,queue,apple,score,best=0,state='idle',muted=false,audio=null,acc=0,last=0,pop=0;
+  try{best=parseInt(localStorage.getItem('snake-best'))||0}catch(e){}
+  $best.textContent=best;
+
+  function beep(f,d){
+    if(muted)return;
+    try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+      const o=audio.createOscillator(),g=audio.createGain();
+      o.type='square';o.frequency.value=f;g.gain.value=.04;
+      o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+d);}catch(e){}
+  }
+
+  // ---- Ajustes ----
+  function buildChips(id,map,key,labeler){
+    const box=$(id);box.innerHTML='';
+    Object.keys(map).forEach(k=>{
+      const b=document.createElement('button');
+      b.className='chip';b.type='button';b.textContent=labeler(k);
+      b.setAttribute('aria-pressed',opt[key]===k);
+      b.addEventListener('click',()=>{opt[key]=k;applyOpt();buildAll();save();});
+      box.appendChild(b);
+    });
+  }
+  function buildAll(){
+    buildChips('g-animal',ANIMALS,'animal',k=>ANIMALS[k].label);
+    buildChips('g-theme',THEMES,'theme',k=>THEMES[k].label);
+    buildChips('g-fruit',FRUITS,'fruit',k=>FRUITS[k]+' '+FNAMES[k]);
+    buildChips('g-speed',SPEEDS,'speed',k=>SPEEDS[k].label);
+  }
+  function save(){try{localStorage.setItem('snake-opt',JSON.stringify(opt))}catch(e){}}
+  function applyOpt(){
+    $game.style.background=THEMES[opt.theme].bar;
+    $fruitIcon.textContent=FRUITS[opt.fruit];
+    STEP=SPEEDS[opt.speed].ms;
+    draw();
+  }
+  function openSettings(){
+    if(state==='run')state='paused';
+    $settings.hidden=false;$overlay.hidden=true;
+  }
+  function closeSettings(){
+    $settings.hidden=true;
+    if(state==='paused'){state='run';last=0;acc=0;}
+    else $overlay.hidden=(state==='run');
+  }
+  $('gear').addEventListener('click',()=>{$settings.hidden?openSettings():closeSettings()});
+  $('done').addEventListener('click',closeSettings);
+
+  // ---- Juego ----
+  function reset(){
+    snake=[{x:5,y:7},{x:4,y:7},{x:3,y:7}];
+    prev=snake.map(s=>({x:s.x,y:s.y}));
+    dir=DIRS.right;queue=[];score=0;$score.textContent=0;acc=0;last=0;
+    placeApple();draw();
+  }
+  function placeApple(){
+    let p;
+    do{p={x:Math.floor(Math.random()*COLS),y:Math.floor(Math.random()*ROWS)}}
+    while(snake.some(s=>s.x===p.x&&s.y===p.y));
+    apple=p;pop=1;
+  }
+  function start(){
+    reset();state='run';$overlay.hidden=true;$settings.hidden=true;
+  }
+  function end(){
+    state='over';beep(120,.35);acc=STEP;
+    if(score>best){best=score;$best.textContent=best;try{localStorage.setItem('snake-best',best)}catch(e){}}
+    $title.textContent='Fin de la partida';
+    $msg.textContent='Has comido '+score+(score===1?' fruta':' frutas');
+    $play.textContent='Jugar de nuevo';$overlay.hidden=false;$play.focus();
+    draw();
+  }
+  function turn(name){
+    if(state!=='run')return;
+    const d=DIRS[name],l=queue.length?queue[queue.length-1]:dir;
+    if(d===l||(d.x===-l.x&&d.y===-l.y))return;
+    if(queue.length<3)queue.push(d);
+  }
+  function tick(){
+    if(queue.length)dir=queue.shift();
+    const h={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+    const eats=h.x===apple.x&&h.y===apple.y;
+    const body=eats?snake:snake.slice(0,-1);
+    if(h.x<0||h.y<0||h.x>=COLS||h.y>=ROWS||body.some(s=>s.x===h.x&&s.y===h.y)){end();return false}
+    prev=snake.map(s=>({x:s.x,y:s.y}));
+    snake.unshift(h);
+    if(eats){
+      score++;$score.textContent=score;beep(660,.08);
+      if(snake.length===COLS*ROWS){end();return false}
+      placeApple();
+    }else snake.pop();
+    return true;
+  }
+  function frame(ts){
+    if(state==='run'){
+      if(!last)last=ts;
+      acc+=Math.min(ts-last,100);last=ts;
+      while(acc>=STEP&&state==='run'){acc-=STEP;if(!tick())break;}
+    }
+    if(pop>0)pop=Math.max(0,pop-0.06);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ---- Dibujo ----
+  function pt(i,t){
+    const c=snake[i],p=prev[i]||prev[prev.length-1];
+    return {x:(p.x+(c.x-p.x)*t)*S+S/2,y:(p.y+(c.y-p.y)*t)*S+S/2};
+  }
+  function draw(){
+    if(!snake)return;
+    const th=THEMES[opt.theme],an=ANIMALS[opt.animal];
+    for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+      ctx.fillStyle=(x+y)%2?th.b:th.a;ctx.fillRect(x*S,y*S,S,S);
+    }
+    // fruta
+    const sc=1-pop*0.5;
+    ctx.save();ctx.translate(apple.x*S+S/2,apple.y*S+S/2+1);ctx.scale(sc,sc);
+    ctx.font=Math.round(S*.85)+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(FRUITS[opt.fruit],0,2);
+    ctx.restore();
+    // animal
+    const t=state==='run'?Math.min(acc/STEP,1):1;
+    const pts=snake.map((_,i)=>pt(i,t));
+    ctx.fillStyle=an.color;ctx.strokeStyle=an.color;
+    if(an.body==='line'){
+      ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=S*.7;
+      ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();
+    }else{
+      for(let i=pts.length-1;i>0;i--){
+        const r=S*(i%2?.34:.38);
+        ctx.fillStyle=i%2?an.color:shade(an.color,-18);
+        ctx.beginPath();ctx.arc(pts[i].x,pts[i].y,r,0,7);ctx.fill();
+      }
+      ctx.fillStyle=an.color;
+    }
+    const hd=pts[0];
+    if(an.head){
+      ctx.font=Math.round(S*.95)+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(an.head,hd.x,hd.y+2);
+    }else{
+      ctx.fillStyle=an.color;ctx.beginPath();ctx.arc(hd.x,hd.y,S*.42,0,7);ctx.fill();
+      const px=-dir.y,py=dir.x;
+      [-1,1].forEach(k=>{
+        const ex=hd.x+dir.x*S*.12+px*k*S*.17,ey=hd.y+dir.y*S*.12+py*k*S*.17;
+        ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(ex,ey,S*.12,0,7);ctx.fill();
+        ctx.fillStyle='#111';ctx.beginPath();ctx.arc(ex+dir.x*S*.04,ey+dir.y*S*.04,S*.06,0,7);ctx.fill();
+      });
+    }
+  }
+  function shade(hex,amt){
+    const n=parseInt(hex.slice(1),16);
+    const c=v=>Math.max(0,Math.min(255,v+amt));
+    return 'rgb('+c(n>>16)+','+c((n>>8)&255)+','+c(n&255)+')';
+  }
+
+  // ---- Entrada ----
+  document.addEventListener('keydown',e=>{
+    const map={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right',W:'up',S:'down',A:'left',D:'right'};
+    if(!$settings.hidden){if(e.key==='Escape')closeSettings();return}
+    if(map[e.key]){
+      e.preventDefault();
+      if(state==='idle')start();
+      turn(map[e.key]);
+    }else if((e.key===' '||e.key==='Enter')&&state!=='run'&&document.activeElement.tagName!=='BUTTON'){e.preventDefault();start()}
+  });
+  $play.addEventListener('click',()=>{
+    if(state==='paused'){state='run';last=0;acc=0;$overlay.hidden=true;}else start();
+  });
+  $mute.addEventListener('click',()=>{muted=!muted;$mute.textContent=muted?'🔇':'🔊'});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='run'){state='paused';$msg.textContent='Partida en pausa';$title.textContent='Pausa';$play.textContent='Continuar';$overlay.hidden=false;}});
+  // Continuar tras pausa
+  $play.addEventListener('click',()=>{});
+  let t0=null;
+  cv.addEventListener('touchstart',e=>{const t=e.touches[0];t0={x:t.clientX,y:t.clientY}},{passive:true});
+  cv.addEventListener('touchmove',e=>{
+    if(!t0)return;
+    const t=e.touches[0],dx=t.clientX-t0.x,dy=t.clientY-t0.y;
+    if(Math.max(Math.abs(dx),Math.abs(dy))<22)return;
+    if(state==='idle')start();
+    turn(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));
+    t0={x:t.clientX,y:t.clientY};
+  },{passive:true});
+  cv.addEventListener('touchend',()=>{t0=null});
+
+  buildAll();reset();applyOpt();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

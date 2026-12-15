@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sala de juegos</title>
+<meta name="claude:search" content="Portal con acceso directo a cuatro minijuegos en español: Parchís, Snake, Vuela (tipo Flappy Bird) y Toby, una mascota virtual. Tarjetas coloridas con buscador para entrar a jugar con un clic.">
+<style>
+:root{--bg:#f3efff;--ink:#241b46;--card:#fff;--muted:#6a6290;--line:#e3dcff;--accent:#7a5cff;
+ box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15122b;--ink:#f1eeff;--card:#221d42;--muted:#a79fd0;--line:#352e61;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15122b;--ink:#f1eeff;--card:#221d42;--muted:#a79fd0;--line:#352e61;color-scheme:dark}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",Roboto,Arial,sans-serif;
+ background-image:radial-gradient(var(--line) 2px,transparent 3px);background-size:30px 30px}
+header{text-align:center;padding:44px 16px 20px}
+h1{margin:0;font-size:clamp(2.2rem,8vw,3.6rem);letter-spacing:-.02em}
+h1 span{background:linear-gradient(90deg,#ff5d8f,#ffb347,#7a5cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+header p{margin:8px 0 18px;color:var(--muted);font-size:1.05rem}
+#q{width:min(92%,380px);font:inherit;padding:12px 18px;border-radius:999px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+#q:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+main{max-width:980px;margin:0 auto;padding:12px 16px 56px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px}
+.card{display:flex;flex-direction:column;background:var(--card);border:2px solid var(--line);border-radius:24px;overflow:hidden;text-decoration:none;color:inherit;
+ transition:transform .2s,box-shadow .2s}
+.card:hover,.card:focus-visible{transform:translateY(-6px) rotate(-.6deg);box-shadow:0 16px 30px #5a3fd040;outline:none}
+.card:focus-visible{border-color:var(--accent)}
+.art{height:140px;display:flex;align-items:center;justify-content:center;font-size:4.6rem;position:relative}
+.art b{filter:drop-shadow(0 6px 0 #0003);transition:transform .25s}
+.card:hover .art b{transform:scale(1.15) rotate(8deg)}
+.body{padding:16px 18px 20px;display:flex;flex-direction:column;gap:6px;flex:1}
+.body h2{margin:0;font-size:1.4rem}
+.body p{margin:0;color:var(--muted);line-height:1.4;flex:1}
+.tag{align-self:flex-start;font-size:.78rem;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--line)}
+.go{margin-top:10px;text-align:center;font-weight:700;color:#fff;background:var(--accent);padding:10px;border-radius:14px}
+#empty{grid-column:1/-1;text-align:center;color:var(--muted)}
+footer{text-align:center;color:var(--muted);padding-bottom:28px;font-size:.9rem}
+@media (prefers-reduced-motion:reduce){.card,.art b{transition:none}.card:hover{transform:none}}
+</style>
+</head>
+<body>
+<header>
+ <h1>Sala de <span>juegos</span></h1>
+ <p>Elige uno y entra a jugar.</p>
+ <input id="q" type="search" placeholder="Buscar juego…" aria-label="Buscar juego" autocomplete="off">
+</header>
+<main id="grid"></main>
+<footer id="foot"></footer>
+<script>
+const GAMES=[
+ {n:'Parchís',e:'🎲',t:'Mesa',d:'El clásico de dados y fichas. Llega el primero a casa.',c:'#ff5d8f,#ffb347',u:'./Parchis.html'},
+ {n:'Snake',e:'🐍',t:'Arcade',d:'Come frutas, crece y no te choques. Con animales y fondos a elegir.',c:'#4caf50,#b6e36a',u:'./Snake.html'},
+ {n:'Vuela',e:'🐦',t:'Reflejos',d:'Aletea entre las tuberías y bate tu récord.',c:'#2f8fd6,#9fe0f7',u:'./Vuela.html'},
+ {n:'Toby',e:'🐶',t:'Mascota',d:'Cuida a tu perrito: dale de comer, juega con él y mímalo.',c:'#8b74ee,#ff9ec0',u:'./tobby.html'}
+];
+const grid=document.getElementById('grid'),q=document.getElementById('q');
+function show(list){
+ grid.textContent='';
+ if(!list.length){const p=document.createElement('p');p.id='empty';p.textContent='No hay ningún juego con ese nombre.';grid.append(p);return}
+ for(const g of list){
+  const a=document.createElement('a');a.className='card';a.href=g.u;a.target='_blank';a.rel='noopener';
+  a.innerHTML=`<div class="art" style="background:linear-gradient(135deg,${g.c})"><b></b></div><div class="body"><span class="tag"></span><h2></h2><p></p><span class="go">Jugar ▶</span></div>`;
+  a.querySelector('b').textContent=g.e;a.querySelector('.tag').textContent=g.t;
+  a.querySelector('h2').textContent=g.n;a.querySelector('p').textContent=g.d;
+  grid.append(a);
+ }
+ document.getElementById('foot').textContent=GAMES.length+' juegos';
+}
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+q.addEventListener('input',()=>{const v=norm(q.value.trim());show(GAMES.filter(g=>norm(g.n+' '+g.t+' '+g.d).includes(v)))});
+show(GAMES);
+</script>
+</body>
+</html>
